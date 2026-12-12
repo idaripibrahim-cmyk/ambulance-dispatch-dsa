@@ -112,6 +112,60 @@ void header(const string& title) {
     cout << "\n" << string(78, '=') << "\n " << title << "\n" << string(78, '=') << "\n";
 }
 
+// Number -> text with a fixed number of decimals (used for table cells).
+string fx(double v, int decimals = 2) {
+    ostringstream s;
+    s << fixed << setprecision(decimals) << v;
+    return s.str();
+}
+
+// Prints a boxed table whose columns are as wide as their longest cell.
+//   +---------------+-------------+
+//   | Structure     | Steps/query |
+//   +---------------+-------------+
+//   | Linear Search |     5175.09 |
+//   +---------------+-------------+
+class TextTable {
+    vector<string> head_;
+    vector<bool> right_;               // true = right-aligned column (numbers)
+    vector<vector<string>> rows_;      // an empty row is drawn as a separator line
+
+public:
+    TextTable(vector<string> head, vector<bool> right) : head_(std::move(head)), right_(std::move(right)) {}
+    void add(vector<string> row) { rows_.push_back(std::move(row)); }
+    void separator() { rows_.push_back({}); }
+
+    void print() const {
+        vector<size_t> w(head_.size());
+        for (size_t i = 0; i < head_.size(); ++i) w[i] = head_[i].size();
+        for (const auto& r : rows_)
+            for (size_t i = 0; i < r.size() && i < w.size(); ++i) w[i] = max(w[i], r[i].size());
+
+        auto line = [&]() {
+            cout << "  +";
+            for (size_t x : w) cout << string(x + 2, '-') << '+';
+            cout << "\n";
+        };
+        auto cells = [&](const vector<string>& r) {
+            cout << "  |";
+            for (size_t i = 0; i < w.size(); ++i) {
+                const string cell = i < r.size() ? r[i] : "";
+                const string pad(w[i] - cell.size(), ' ');
+                cout << ' ' << (right_[i] ? pad + cell : cell + pad) << " |";
+            }
+            cout << "\n";
+        };
+        line();
+        cells(head_);
+        line();
+        for (const auto& r : rows_) {
+            if (r.empty()) line();
+            else cells(r);
+        }
+        line();
+    }
+};
+
 // =====================================================================
 // 1. PATIENT MEDICAL RECORD NUMBERS (MRN)
 //    MRN = 100000 + 3*i  ->  every registered MRN satisfies (MRN-100000) % 3 == 0.
@@ -440,22 +494,17 @@ void demo1_record_lookup() {
     double th_hash = p * 0.5 * (1 + 1 / (1 - a)) + (1 - p) * 0.5 * (1 + 1 / ((1 - a) * (1 - a)));  // Knuth
 
     header("DEMO 1: PATIENT RECORD LOOKUP  (N=8,192 records | Q=256 queries | 75% hit)");
-    cout << left << setw(15) << "Structure" << right << setw(13) << "Work/query" << setw(18) << "Theory"
-         << setw(12) << "Big-O" << setw(13) << "Mean(us)" << setw(13) << "Median(us)" << "\n";
-    cout << string(84, '-') << "\n";
+    TextTable table({"Structure", "Steps/query", "Theory", "Big-O", "Mean (us)", "Median (us)"},
+                    {false, true, true, false, true, true});
     auto row = [&](const string& name, uint64_t work, const string& theory, const string& big, TimeStats t) {
-        cout << left << setw(15) << name << right << fixed << setprecision(2) << setw(13)
-             << static_cast<double>(work) / Q << setw(18) << theory << setw(12) << big
-             << setw(13) << t.mean_us << setw(13) << t.median_us << "\n";
+        table.add({name, fx(static_cast<double>(work) / Q), theory, big, fx(t.mean_us), fx(t.median_us)});
     };
-    auto fmt = [](const string& pre, double v) {
-        ostringstream s; s << pre << fixed << setprecision(2) << v; return s.str();
-    };
-    row("Linear Search", w_lin,  fmt("= ", th_lin),  "O(n)",     t_lin);
-    row("Binary Search", w_bin,  fmt("<= ", th_bin), "O(log n)", t_bin);
-    row("BST (random)",  w_bst,  fmt("~ ", th_bst),  "O(log n)*", t_bst);
-    row("AVL Tree",      w_avl,  fmt("<= ", th_avl), "O(log n)", t_avl);
-    row("Hash Table",    w_hash, fmt("~ ", th_hash), "O(1) avg", t_ht);
+    row("Linear Search", w_lin,  "= " + fx(th_lin),  "O(n)",      t_lin);
+    row("Binary Search", w_bin,  "<= " + fx(th_bin), "O(log n)",  t_bin);
+    row("BST (random)",  w_bst,  "~ " + fx(th_bst),  "O(log n)*", t_bst);
+    row("AVL Tree",      w_avl,  "<= " + fx(th_avl), "O(log n)",  t_avl);
+    row("Hash Table",    w_hash, "~ " + fx(th_hash), "O(1) avg",  t_ht);
+    table.print();
     cout << "  * BST is O(log n) only when MRNs arrive in random order (see Demo 2).\n";
     cout << "  Hash load factor = " << fixed << setprecision(2) << a << ", verified hits = " << hits << "/" << Q << "\n\n";
 
@@ -474,10 +523,9 @@ void demo1_record_lookup() {
 // =====================================================================
 void demo2_bst_vs_avl() {
     header("DEMO 2: SEQUENTIAL MRN INSERTION — ORDINARY BST vs AVL (doubling n)");
-    cout << left << setw(7) << "n" << right << setw(9) << "BST h" << setw(8) << "AVL h"
-         << setw(12) << "1.44lg(n)" << setw(13) << "BST visits" << setw(9) << "x prev"
-         << setw(12) << "AVL visits" << setw(9) << "+ prev" << setw(12) << "BST us" << setw(10) << "AVL us" << "\n";
-    cout << string(101, '-') << "\n";
+    TextTable table({"n", "BST h", "AVL h", "AVL max", "BST visits", "x prev",
+                     "AVL visits", "+ prev", "BST us", "AVL us"},
+                    {true, true, true, true, true, true, true, true, true, true});
 
     const size_t sizes[] = {512, 1024, 2048, 4096};
     const size_t Q = 256;
@@ -506,12 +554,11 @@ void demo2_bst_vs_avl() {
         auto t_bst = measure([&]() { uint64_t w = 0; for (int q : queries) bst.contains(q, w); return w; });
         auto t_avl = measure([&]() { uint64_t w = 0; for (int q : queries) avl.contains(q, w); return w; });
 
-        cout << left << setw(7) << n << right << setw(9) << bst.height() << setw(8) << avl.height()
-             << fixed << setprecision(2) << setw(12) << bound << setw(13) << avg_bst;
-        if (prev_bst > 0) cout << setw(8) << avg_bst / prev_bst << "x"; else cout << setw(9) << "-";
-        cout << setw(12) << avg_avl;
-        if (prev_avl > 0) cout << setw(9) << showpos << avg_avl - prev_avl << noshowpos; else cout << setw(9) << "-";
-        cout << setw(12) << t_bst.mean_us << setw(10) << t_avl.mean_us << "\n";
+        string bst_ratio = prev_bst > 0 ? fx(avg_bst / prev_bst) + "x" : "-";
+        string avl_step = "-";
+        if (prev_avl > 0) avl_step = (avg_avl >= prev_avl ? "+" : "") + fx(avg_avl - prev_avl);
+        table.add({to_string(n), to_string(bst.height()), to_string(avl.height()), fx(bound), fx(avg_bst),
+                   bst_ratio, fx(avg_avl), avl_step, fx(t_bst.mean_us), fx(t_avl.mean_us)});
 
         if (bst.height() != static_cast<int>(n)) bst_linear = false;
         if (avl.height() > bound) avl_log = false;
@@ -520,6 +567,8 @@ void demo2_bst_vs_avl() {
         prev_bst = avg_bst;
         prev_avl = avg_avl;
     }
+    table.print();
+    cout << "  h = tree height, AVL max = 1.44 log2(n + 2), visits = average over all n patients\n";
     cout << "\n  Doubling n doubles BST work (x2 -> O(n) per search),\n"
          << "  but adds only ~1 step to AVL work (+1 -> O(log n) per search).\n\n";
     check(bst_linear, "Ordinary BST height == n (degenerated into a linked list)");
@@ -583,18 +632,18 @@ void demo3_hybrid_index() {
     header("DEMO 3: IMPROVEMENT — HYBRID INDEX (HASH for exact + AVL for range)");
     cout << "  Exact queries: " << QE << " | Range queries: " << QR << " (avg k = "
          << fixed << setprecision(1) << k << " patients per range)\n\n";
-    cout << left << setw(20) << "Approach" << right << setw(12) << "Exact w/q" << setw(12) << "Range w/q"
-         << setw(13) << "Exact(us)" << setw(13) << "Range(us)" << setw(12) << "Memory(KB)" << "\n";
-    cout << string(82, '-') << "\n";
+    TextTable table({"Approach", "Exact steps", "Range steps", "Exact (us)", "Range (us)", "Memory (KB)"},
+                    {false, true, true, true, true, true});
     auto row = [&](const string& name, double ew, double rw, double et, double rt, size_t mem) {
-        cout << left << setw(20) << name << right << fixed << setprecision(2) << setw(12) << ew
-             << setw(12) << rw << setw(13) << et << setw(13) << rt << setw(12) << mem / 1024 << "\n";
+        table.add({name, fx(ew), fx(rw), fx(et), fx(rt), to_string(mem / 1024)});
     };
     double e_avl = static_cast<double>(we_avl) / QE, e_ht = static_cast<double>(we_ht) / QE;
     double r_avl = static_cast<double>(wr_avl) / QR, r_ht = static_cast<double>(wr_ht) / QR;
     row("AVL only", e_avl, r_avl, te_avl.mean_us, tr_avl.mean_us, avl.memory_bytes());
     row("Hash only", e_ht, r_ht, te_ht.mean_us, tr_ht.mean_us, ht.memory_bytes());
     row("Hybrid (Hash+AVL)", e_ht, r_avl, te_ht.mean_us, tr_avl.mean_us, avl.memory_bytes() + ht.memory_bytes());
+    table.print();
+    cout << "  Steps are averages per query.\n";
     cout << "\n  Theory: AVL range = O(log n + k) ~ " << fixed << setprecision(1)
          << 2 * log2(static_cast<double>(N)) + k << " visits | Hash range = O(capacity) = "
          << ht.capacity() << " slots\n";
@@ -690,22 +739,21 @@ void demo4_triage() {
     const char* names[] = {"", "1 Critical", "2 Emergency", "3 Urgent", "4 Semi-urgent", "5 Non-urgent"};
     header("DEMO 4: CALL TRIAGE — QUEUE (FIFO) vs PRIORITY QUEUE (MIN-HEAP)");
     cout << "  " << calls.size() << " calls in " << MINUTES << " minutes, 1 ambulance free per minute\n\n";
-    cout << left << setw(15) << "Severity" << right << setw(8) << "Calls" << setw(15) << "FIFO avg(min)"
-         << setw(15) << "Heap avg(min)" << setw(13) << "FIFO max" << setw(13) << "Heap max" << "\n";
-    cout << string(79, '-') << "\n";
+    TextTable table({"Severity", "Calls", "FIFO avg (min)", "Heap avg (min)", "FIFO max", "Heap max"},
+                    {false, true, true, true, true, true});
     for (int s = 1; s <= 5; ++s) {
-        cout << left << setw(15) << names[s] << right << setw(8) << f.cnt[s] << fixed << setprecision(2)
-             << setw(15) << static_cast<double>(f.wait[s]) / f.cnt[s]
-             << setw(15) << static_cast<double>(p.wait[s]) / p.cnt[s]
-             << setw(13) << f.max_wait[s] << setw(13) << p.max_wait[s] << "\n";
+        table.add({names[s], to_string(f.cnt[s]),
+                   fx(static_cast<double>(f.wait[s]) / f.cnt[s]), fx(static_cast<double>(p.wait[s]) / p.cnt[s]),
+                   to_string(f.max_wait[s]), to_string(p.max_wait[s])});
     }
-    cout << string(79, '-') << "\n";
-    cout << left << setw(15) << "ALL" << right << setw(8) << f.served << setw(15)
-         << static_cast<double>(f.total_wait) / f.served << setw(15)
-         << static_cast<double>(p.total_wait) / p.served << "\n\n";
+    table.separator();
+    table.add({"All calls", to_string(f.served), fx(static_cast<double>(f.total_wait) / f.served),
+               fx(static_cast<double>(p.total_wait) / p.served), "", ""});
+    table.print();
+    cout << "\n";
     cout << "  Max queue length : FIFO " << f.max_queue << " | Heap " << p.max_queue << "\n";
     cout << "  Push/pop cost    : Queue O(1) | Heap O(log n)\n";
-    cout << "  Time (100 runs)  : FIFO mean " << t_f.mean_us << " us | Heap mean " << t_p.mean_us << " us\n";
+    cout << "  Time (100 runs)  : FIFO mean " << fx(t_f.mean_us) << " us | Heap mean " << fx(t_p.mean_us) << " us\n";
     cout << "  Note: total average wait is IDENTICAL (same arrivals, 1 dispatch/minute),\n"
          << "        the heap only changes WHO waits — critical patients go first.\n\n";
 
@@ -882,9 +930,8 @@ void demo5_routing() {
 
     // ---- Part B: doubling experiment ----
     cout << "\n  Doubling experiment (100 repetitions each):\n";
-    cout << left << setw(9) << "  V" << right << setw(7) << "E" << setw(14) << "Array work" << setw(8) << "x prev"
-         << setw(13) << "Heap work" << setw(8) << "x prev" << setw(13) << "Array(us)" << setw(12) << "Heap(us)" << "\n";
-    cout << "  " << string(82, '-') << "\n";
+    TextTable table({"V", "E", "Array work", "x prev", "Heap work", "x prev", "Array (us)", "Heap (us)"},
+                    {true, true, true, true, true, true, true, true});
     const pair<int, int> grids[] = {{8, 8}, {16, 8}, {16, 16}, {32, 16}};
     double prev_a = 0, prev_h = 0;
     bool same = true;
@@ -898,14 +945,12 @@ void demo5_routing() {
         auto ta = measure([&]() { vector<int> d, p; uint64_t w = 0; dijkstra_array(c, 0, d, p, w); return w; });
         auto th = measure([&]() { vector<int> d, p; uint64_t w = 0; dijkstra_heap(c, 0, d, p, w); return w; });
 
-        cout << "  " << left << setw(7) << c.V() << right << setw(7) << c.edges << setw(14) << wa;
-        if (prev_a > 0) cout << fixed << setprecision(2) << setw(7) << wa / prev_a << "x"; else cout << setw(8) << "-";
-        cout << setw(13) << wh;
-        if (prev_h > 0) cout << fixed << setprecision(2) << setw(7) << wh / prev_h << "x"; else cout << setw(8) << "-";
-        cout << fixed << setprecision(2) << setw(13) << ta.mean_us << setw(12) << th.mean_us << "\n";
+        table.add({to_string(c.V()), to_string(c.edges), to_string(wa), prev_a > 0 ? fx(wa / prev_a) + "x" : "-",
+                   to_string(wh), prev_h > 0 ? fx(wh / prev_h) + "x" : "-", fx(ta.mean_us), fx(th.mean_us)});
         prev_a = static_cast<double>(wa);
         prev_h = static_cast<double>(wh);
     }
+    table.print();
     cout << "\n  Doubling V: array version ~x4 (O(V^2)), heap version ~x2 (O((V+E) log V)).\n\n";
     check(same, "Array-Dijkstra and Heap-Dijkstra give identical distances on every graph");
 }
