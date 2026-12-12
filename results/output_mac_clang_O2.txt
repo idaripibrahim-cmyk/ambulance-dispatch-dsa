@@ -1,0 +1,117 @@
+
+==============================================================================
+ DEMO 1: PATIENT RECORD LOOKUP  (N=8,192 records | Q=256 queries | 75% hit)
+==============================================================================
+Structure         Work/query            Theory       Big-O     Mean(us)   Median(us)
+------------------------------------------------------------------------------------
+Linear Search        5175.09         = 5120.38        O(n)       378.60       339.38
+Binary Search          12.31          <= 14.00    O(log n)         2.93         2.88
+BST (random)           16.85           ~ 18.02   O(log n)*         4.80         4.38
+AVL Tree               12.60          <= 18.72    O(log n)         2.50         2.38
+Hash Table              1.55            ~ 1.75    O(1) avg         0.29         0.29
+  * BST is O(log n) only when MRNs arrive in random order (see Demo 2).
+  Hash load factor = 0.50, verified hits = 192/256
+
+  [PASS] All 5 structures return the same answer for every query
+  [PASS] AVL tree satisfies BST order + |balance| <= 1 at every node
+  [PASS] Binary search work <= floor(log2 n) + 1
+  [PASS] AVL search work <= 1.44 log2(n+2)
+  [PASS] Linear search work within 5% of theory
+  [PASS] Hash probes close to Knuth's formula (within 25%)
+
+==============================================================================
+ DEMO 2: SEQUENTIAL MRN INSERTION — ORDINARY BST vs AVL (doubling n)
+==============================================================================
+n          BST h   AVL h   1.44lg(n)   BST visits   x prev  AVL visits   + prev      BST us    AVL us
+-----------------------------------------------------------------------------------------------------
+512          512      10       12.97       256.50        -        8.02        -      178.87      1.11
+1024        1024      11       14.40       512.50    2.00x        9.01    +0.99      308.34      1.32
+2048        2048      12       15.84      1024.50    2.00x       10.01    +0.99      626.69      1.53
+4096        4096      13       17.28      2048.50    2.00x       11.00    +1.00     1294.12      1.96
+
+  Doubling n doubles BST work (x2 -> O(n) per search),
+  but adds only ~1 step to AVL work (+1 -> O(log n) per search).
+
+  [PASS] Ordinary BST height == n (degenerated into a linked list)
+  [PASS] AVL height <= 1.44 log2(n+2) for every n
+  [PASS] AVL tree is valid (order + balance) for every n
+  [PASS] BST work ratio ~2.0 when n doubles (empirical proof of O(n))
+
+==============================================================================
+ DEMO 3: IMPROVEMENT — HYBRID INDEX (HASH for exact + AVL for range)
+==============================================================================
+  Exact queries: 2048 | Range queries: 20 (avg k = 100.0 patients per range)
+
+Approach               Exact w/q   Range w/q    Exact(us)    Range(us)  Memory(KB)
+----------------------------------------------------------------------------------
+AVL only                   12.56      112.75        38.88         5.55         192
+Hash only                   1.71    16384.00         2.59       133.07          64
+Hybrid (Hash+AVL)           1.71      112.75         2.59         5.55         256
+
+  Theory: AVL range = O(log n + k) ~ 126.0 visits | Hash range = O(capacity) = 16384 slots
+  Trade-off: Hybrid uses more memory and every insert updates 2 structures,
+  but it gets the best of both: O(1) exact AND O(log n + k) range queries.
+
+  [PASS] Exact lookups: AVL and Hash agree with the ground truth
+  [PASS] Range lookups: AVL result == Hash result == brute force
+  [PASS] Hybrid exact lookup does fewer steps than AVL only
+  [PASS] Hybrid range lookup does fewer steps than Hash only
+
+==============================================================================
+ DEMO 4: CALL TRIAGE — QUEUE (FIFO) vs PRIORITY QUEUE (MIN-HEAP)
+==============================================================================
+  17996 calls in 20000 minutes, 1 ambulance free per minute
+
+Severity          Calls  FIFO avg(min)  Heap avg(min)     FIFO max     Heap max
+-------------------------------------------------------------------------------
+1 Critical         1790           1.11           0.01            9            1
+2 Emergency        2773           1.11           0.05           10            4
+3 Urgent           4417           1.08           0.15           10            6
+4 Semi-urgent      4488           1.16           0.57           10           10
+5 Non-urgent       4528           1.12           3.69           10           59
+-------------------------------------------------------------------------------
+ALL               17996           1.12           1.12
+
+  Max queue length : FIFO 11 | Heap 11
+  Push/pop cost    : Queue O(1) | Heap O(log n)
+  Time (100 runs)  : FIFO mean 79.22 us | Heap mean 94.27 us
+  Note: total average wait is IDENTICAL (same arrivals, 1 dispatch/minute),
+        the heap only changes WHO waits — critical patients go first.
+
+  [PASS] Every call is served exactly once in both systems
+  [PASS] Conservation law: total waiting time FIFO == Heap
+  [PASS] Critical patients wait less with the priority queue
+
+==============================================================================
+ DEMO 5: AMBULANCE ROUTING — GRAPH + BFS (QUEUE) + DIJKSTRA + STACK
+==============================================================================
+  City 10x10 (100 intersections, 166 open roads)
+  Hospital (0,0) -> Patient (9,9)
+
+  BFS (fewest intersections): 18 roads, 85 minutes
+    (0,0) -> (1,0) -> (2,0) -> (3,0) -> (4,0) -> (4,1) -> (5,1) -> (5,2)
+    -> (6,2) -> (7,2) -> (8,2) -> (9,2) -> (9,3) -> (9,4) -> (9,5) -> (9,6)
+    -> (9,7) -> (9,8) -> (9,9)
+  Dijkstra (fastest route)  : 18 roads, 48 minutes
+    (0,0) -> (1,0) -> (1,1) -> (1,2) -> (1,3) -> (2,3) -> (3,3) -> (4,3)
+    -> (4,4) -> (5,4) -> (6,4) -> (6,5) -> (7,5) -> (7,6) -> (7,7) -> (7,8)
+    -> (8,8) -> (8,9) -> (9,9)
+
+  [PASS] Route time rebuilt from the stack equals Dijkstra distance
+  [PASS] Dijkstra route is never slower than the BFS route
+
+  Doubling experiment (100 repetitions each):
+  V            E    Array work  x prev    Heap work  x prev    Array(us)    Heap(us)
+  ----------------------------------------------------------------------------------
+  64         105          4306       -          278       -         1.90        0.75
+  128        217         16818   3.91x          582   2.09x         7.21        1.35
+  256        440         66416   3.95x         1183   2.03x        29.04        3.14
+  512        892        263928   3.97x         2396   2.03x       127.70        6.77
+
+  Doubling V: array version ~x4 (O(V^2)), heap version ~x2 (O((V+E) log V)).
+
+  [PASS] Array-Dijkstra and Heap-Dijkstra give identical distances on every graph
+
+==============================================================================
+ VERIFICATION SUMMARY: 20 PASS, 0 FAIL
+==============================================================================

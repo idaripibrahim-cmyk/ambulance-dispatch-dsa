@@ -1,0 +1,14 @@
+# Compiled program
+ambulance
+ambulance.exe
+*.o
+
+# OS / editor files
+.DS_Store
+~$*
+
+# Report and presentation are not part of this repository
+docs/
+*.docx
+*.pptx
+*.pdf
