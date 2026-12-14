@@ -119,21 +119,15 @@ string fx(double v, int decimals = 2) {
     return s.str();
 }
 
-// Prints a boxed table whose columns are as wide as their longest cell.
-//   +---------------+-------------+
-//   | Structure     | Steps/query |
-//   +---------------+-------------+
-//   | Linear Search |     5175.09 |
-//   +---------------+-------------+
+// Prints aligned columns with compact horizontal rules for a monospace console.
 class TextTable {
     vector<string> head_;
     vector<bool> right_;               // true = right-aligned column (numbers)
-    vector<vector<string>> rows_;      // an empty row is drawn as a separator line
+    vector<vector<string>> rows_;
 
 public:
     TextTable(vector<string> head, vector<bool> right) : head_(std::move(head)), right_(std::move(right)) {}
     void add(vector<string> row) { rows_.push_back(std::move(row)); }
-    void separator() { rows_.push_back({}); }
 
     void print() const {
         vector<size_t> w(head_.size());
@@ -142,27 +136,32 @@ public:
             for (size_t i = 0; i < r.size() && i < w.size(); ++i) w[i] = max(w[i], r[i].size());
 
         auto line = [&]() {
-            cout << "  +";
-            for (size_t x : w) cout << string(x + 2, '-') << '+';
-            cout << "\n";
+            cout << '+';
+            for (size_t width : w) cout << string(width + 2, '-') << '+';
+            cout << '\n';
         };
         auto cells = [&](const vector<string>& r) {
-            cout << "  |";
+            cout << '|';
             for (size_t i = 0; i < w.size(); ++i) {
                 const string cell = i < r.size() ? r[i] : "";
                 const string pad(w[i] - cell.size(), ' ');
-                cout << ' ' << (right_[i] ? pad + cell : cell + pad) << " |";
+                cout << ' ';
+                if (right_[i]) cout << pad;
+                cout << cell;
+                if (!right_[i]) cout << pad;
+                cout << " |";
             }
-            cout << "\n";
+            cout << '\n';
         };
+        cout << '\n';
         line();
         cells(head_);
         line();
         for (const auto& r : rows_) {
-            if (r.empty()) line();
-            else cells(r);
+            cells(r);
+            line();
         }
-        line();
+        cout << '\n';
     }
 };
 
@@ -738,7 +737,7 @@ void demo4_triage() {
 
     const char* names[] = {"", "1 Critical", "2 Emergency", "3 Urgent", "4 Semi-urgent", "5 Non-urgent"};
     header("DEMO 4: CALL TRIAGE — QUEUE (FIFO) vs PRIORITY QUEUE (MIN-HEAP)");
-    cout << "  " << calls.size() << " calls in " << MINUTES << " minutes, 1 ambulance free per minute\n\n";
+    cout << "  " << calls.size() << " calls in " << MINUTES << " minutes, 1 ambulance free per minute\n";
     TextTable table({"Severity", "Calls", "FIFO avg (min)", "Heap avg (min)", "FIFO max", "Heap max"},
                     {false, true, true, true, true, true});
     for (int s = 1; s <= 5; ++s) {
@@ -746,11 +745,9 @@ void demo4_triage() {
                    fx(static_cast<double>(f.wait[s]) / f.cnt[s]), fx(static_cast<double>(p.wait[s]) / p.cnt[s]),
                    to_string(f.max_wait[s]), to_string(p.max_wait[s])});
     }
-    table.separator();
     table.add({"All calls", to_string(f.served), fx(static_cast<double>(f.total_wait) / f.served),
                fx(static_cast<double>(p.total_wait) / p.served), "", ""});
     table.print();
-    cout << "\n";
     cout << "  Max queue length : FIFO " << f.max_queue << " | Heap " << p.max_queue << "\n";
     cout << "  Push/pop cost    : Queue O(1) | Heap O(log n)\n";
     cout << "  Time (100 runs)  : FIFO mean " << fx(t_f.mean_us) << " us | Heap mean " << fx(t_p.mean_us) << " us\n";
